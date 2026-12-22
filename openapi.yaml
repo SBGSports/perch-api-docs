@@ -8,13 +8,15 @@ info:
   termsOfService: https://www.catapult.com/standard-terms
   contact:
     email: support@perch.fit
-  version: 1.2.2
+  version: 1.3.0
 servers:
 - url: https://api.perch.fit/
   description: Production API endpoint
 tags:
 - name: Exercise
   description: Access exercises in Perch.
+- name: Group
+  description: Access the members of groups in Perch.
 - name: Set
   description: Access sets tracked or recorded on Perch.
 - name: Stat
@@ -185,6 +187,125 @@ paths:
           $ref: '#/components/responses/RateLimitResponse'
       security:
       - ApiKeyAuth: []
+  /users/memberships:
+    post:
+      tags:
+      - User
+      summary: Get the groups a user belongs to
+      description: Returns one membership for each group the user belongs to. Each membership includes
+        the `group` and the user's `role` in it.
+      operationId: filterUserMemberships
+      requestBody:
+        description: The user whose memberships to retrieve.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserMembershipsParams'
+        required: true
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterMembershipsResponse'
+        '400':
+          $ref: '#/components/responses/BadParamsResponse'
+        '404':
+          $ref: '#/components/responses/MissingResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitResponse'
+      security:
+      - ApiKeyAuth: []
+  /groups/memberships:
+    post:
+      tags:
+      - Group
+      summary: Get the members of a group
+      description: Returns one membership for each active user in the group that the requester can view.
+        Each membership includes the `user` and their `role` in the group.
+      operationId: filterGroupMemberships
+      requestBody:
+        description: The group whose memberships to retrieve, and filters on them. Without a body, the
+          response includes the memberships of the requester's organization.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupMembershipsParams'
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterMembershipsResponse'
+        '400':
+          $ref: '#/components/responses/BadParamsResponse'
+        '404':
+          $ref: '#/components/responses/MissingResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitResponse'
+      security:
+      - ApiKeyAuth: []
+  /v2/groups:
+    post:
+      tags:
+      - Group
+      summary: Get a group
+      description: Returns the group with the given `id`, if the requester can view it.
+      operationId: getGroup
+      requestBody:
+        description: The group to retrieve.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GetGroupParams'
+        required: true
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetGroupResponse'
+        '400':
+          $ref: '#/components/responses/BadParamsResponse'
+        '404':
+          $ref: '#/components/responses/MissingResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitResponse'
+      security:
+      - ApiKeyAuth: []
+  /groups/subgroups:
+    post:
+      tags:
+      - Group
+      summary: Get the subgroups of a group
+      description: Returns the groups directly below the group with the given `id` that the requester
+        can view, such as the teams and lifting groups of an organization.
+      operationId: filterSubgroups
+      requestBody:
+        description: The group whose subgroups to retrieve, and filters on them.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubgroupsParams'
+        required: true
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilterGroupsResponse'
+        '400':
+          $ref: '#/components/responses/BadParamsResponse'
+        '404':
+          $ref: '#/components/responses/MissingResponse'
+        '429':
+          $ref: '#/components/responses/RateLimitResponse'
+      security:
+      - ApiKeyAuth: []
   /v2/users/create:
     post:
       tags:
@@ -247,6 +368,7 @@ components:
       required:
       - id
       - name
+      - type
       type: object
       properties:
         id:
@@ -255,6 +377,61 @@ components:
         name:
           type: string
           example: Perch
+        type:
+          $ref: '#/components/schemas/GroupType'
+        parent_id:
+          type: integer
+          nullable: true
+          description: The `id` of the group this group belongs to. Null for an organization.
+        created_at:
+          $ref: '#/components/schemas/UnixTimestamp'
+        img_url:
+          type: string
+          format: url
+          nullable: true
+          description: The group's logo.
+          example: https://s3.amazonaws.com/bucket/image-file
+    GroupType:
+      type: string
+      description: '`ORG` is an organization, the top of a customer''s hierarchy. `TEAM` is a team in
+        an organization. `LG` is a lifting group, in an organization or a team.'
+      enum:
+      - ORG
+      - TEAM
+      - LG
+    GroupRole:
+      type: string
+      description: A user's role in a group. `ADMIN` and `TRAINER` are staff roles. `MEMBER` is a member
+        with no staff role, such as an athlete.
+      enum:
+      - ADMIN
+      - TRAINER
+      - MEMBER
+    GroupMembership:
+      description: One user's membership of one group. An endpoint that returns the memberships of a group
+        includes `user`, and one that returns the memberships of a user includes `group`.
+      required:
+      - user_id
+      - group_id
+      - role
+      type: object
+      properties:
+        user_id:
+          type: integer
+        group_id:
+          type: integer
+        role:
+          $ref: '#/components/schemas/GroupRole'
+        positions:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: The positions the user holds in the group.
+        user:
+          $ref: '#/components/schemas/User'
+        group:
+          $ref: '#/components/schemas/Group'
     User:
       required:
       - id
@@ -835,6 +1012,62 @@ components:
               format: lbs
               example: 185
               description: Weight in floating point pounds.
+    GroupMembershipsParams:
+      allOf:
+      - $ref: '#/components/schemas/ApiPageParams'
+      - type: object
+        properties:
+          id:
+            type: integer
+            description: The `id` of the group. Defaults to the requester's organization.
+          role:
+            description: Retrieve only memberships with this role, or with any role in a list.
+            oneOf:
+            - $ref: '#/components/schemas/GroupRole'
+            - type: array
+              items:
+                $ref: '#/components/schemas/GroupRole'
+          positions:
+            description: Retrieve only memberships that hold this position, or any position in a list.
+            oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+    UserMembershipsParams:
+      allOf:
+      - $ref: '#/components/schemas/ApiPageParams'
+      - type: object
+        required:
+        - id
+        properties:
+          id:
+            type: integer
+            description: The `id` of the user.
+    SubgroupsParams:
+      allOf:
+      - $ref: '#/components/schemas/ApiPageParams'
+      - type: object
+        required:
+        - id
+        properties:
+          id:
+            type: integer
+            description: The `id` of the group whose subgroups to retrieve.
+          type:
+            $ref: '#/components/schemas/GroupType'
+          include_subgroups:
+            type: boolean
+            description: Also return the subgroups of each subgroup, such as the lifting groups of an
+              organization's teams. Defaults to false.
+    GetGroupParams:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: integer
+          description: The `id` of the group.
     ApiPageResponse:
       type: object
       required:
@@ -901,11 +1134,34 @@ components:
               items:
                 $ref: '#/components/schemas/User'
             - $ref: '#/components/schemas/User'
+    FilterMembershipsResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiPageResponse'
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              $ref: '#/components/schemas/GroupMembership'
     GetUserResponse:
       type: object
       properties:
         data:
           $ref: '#/components/schemas/User'
+    FilterGroupsResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiPageResponse'
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              $ref: '#/components/schemas/Group'
+    GetGroupResponse:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/Group'
     CreateUserResponse:
       allOf:
       - $ref: '#/components/schemas/GenericSuccessResponse'

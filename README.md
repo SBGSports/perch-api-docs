@@ -53,6 +53,8 @@ API tokens generated in Perch’s system are either associated with a specific *
 
 As of writing, all customer generated tokens are associated with their *Organization*. When a token is associated with an *Organization*, the token can read *Users* and data from the entire *Organization*. This simplifies integration, as one API token can be used to access all data within the *Organization* and the token is not tied to any single *User* account.
 
+An API token can call the endpoints in the OpenAPI spec. A request to an endpoint outside the public API returns a `403`.
+
 To authenticate with the API, add an HTTP Header to each request of this form:
 
 ```
